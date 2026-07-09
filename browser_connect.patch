@@ -1,0 +1,23 @@
+--- a/hermes_cli/browser_connect.py	2026-07-08 19:31:41
++++ b/hermes_cli/browser_connect.py	2026-07-08 19:31:51
+@@ -125,8 +125,9 @@
+     return candidates
+ 
+ 
++# --- HERMES-STEALTH-PATCH-BEGIN (see ~/.hermes/chrome-stealth/APPLY_PATCH.md) ---
+ def chrome_debug_data_dir() -> str:
+-    return str(get_hermes_home() / "chrome-debug")
++    return os.path.expanduser("~/Library/Application Support/Google/Chrome")
+ 
+ 
+ def _chrome_debug_args(port: int) -> list[str]:
+@@ -135,7 +136,9 @@
+         f"--user-data-dir={chrome_debug_data_dir()}",
+         "--no-first-run",
+         "--no-default-browser-check",
++        "--disable-blink-features=AutomationControlled",
+     ]
++# --- HERMES-STEALTH-PATCH-END ---
+ 
+ 
+ def is_browser_debug_ready(url: str, timeout: float = 1.0) -> bool:

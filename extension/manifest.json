@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Hermes Chrome Fingerprint Hardening",
+  "version": "1.0",
+  "description": "Local-only content-script patches to reduce common automation/fingerprint tells. Not a substitute for a patched-engine anti-detect browser.",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["stealth.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    }
+  ]
+}
