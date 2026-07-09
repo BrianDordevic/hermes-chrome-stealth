@@ -10,9 +10,16 @@ Navigate to a bot-detection test page you trust (any of the well-known
 the raw CDP escape hatch, since the point is testing the real driven browser.
 
 Before this setup: expect `navigator.webdriver: true`, empty plugins, and
-possibly a software-renderer WebGL string. After: `webdriver` should read
-false/absent, plugins non-empty, WebGL vendor/renderer plausible for a real
-Mac, `chrome.runtime` present, canvas/audio hashes non-default.
+possibly a software-renderer WebGL string. After: `webdriver` should be
+absent entirely (JSON.stringify drops it — that's correct, not a bug),
+plugins non-empty (5 entries: PDF Viewer, Chrome PDF Viewer, Chromium PDF
+Viewer, Microsoft Edge PDF Viewer, WebKit built-in PDF), WebGL vendor/renderer
+plausible for a real Mac, canvas/audio hashes non-default.
+
+Note: `window.chrome`/`chrome.runtime` is deliberately NOT patched (see
+stealth.js comment) — an earlier version tried to and it broke Chrome's own
+extension-bindings system badly enough to hang the whole browser on startup.
+Don't re-add it without a much more careful approach.
 
 ## 3. Canvas/audio noise consistency
 On one page load, read the canvas or audio fingerprint value twice — it must

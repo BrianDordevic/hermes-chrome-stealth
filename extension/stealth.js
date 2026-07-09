@@ -68,30 +68,13 @@
     }
   } catch (_) {}
 
-  // --- window.chrome presence -----------------------------------------------
-  try {
-    if (!window.chrome) window.chrome = {};
-    if (!window.chrome.runtime) window.chrome.runtime = {};
-    if (typeof window.chrome.loadTimes !== "function") {
-      window.chrome.loadTimes = () => ({
-        requestTime: performance.timeOrigin / 1000,
-        startLoadTime: performance.timeOrigin / 1000,
-        commitLoadTime: performance.timeOrigin / 1000,
-        finishDocumentLoadTime: performance.timeOrigin / 1000,
-        finishLoadTime: performance.timeOrigin / 1000,
-        firstPaintTime: performance.timeOrigin / 1000,
-        navigationType: "Other",
-      });
-    }
-    if (typeof window.chrome.csi !== "function") {
-      window.chrome.csi = () => ({
-        startE: performance.timeOrigin,
-        onloadT: performance.timeOrigin,
-        pageT: performance.now(),
-        tran: 15,
-      });
-    }
-  } catch (_) {}
+  // window.chrome presence: deliberately not touched. Writing to
+  // window.chrome in the MAIN world (even just `window.chrome = {}` when it
+  // looked "empty") collides with Chrome's own native extension-bindings
+  // system, which installs real chrome.* APIs for every extension on the
+  // page — this caused a hang (repeated "Failed to create API on Chrome
+  // object" errors, browser never finished starting). Real Chrome already
+  // has a native window.chrome; nothing to patch here.
 
   // --- hardwareConcurrency / deviceMemory -----------------------------------
   // Only override values that look VM/headless-flavored; a real Mac mini's

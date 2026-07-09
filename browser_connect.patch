@@ -1,17 +1,44 @@
 --- a/hermes_cli/browser_connect.py	2026-07-08 19:31:41
-+++ b/hermes_cli/browser_connect.py	2026-07-08 19:31:51
-@@ -125,8 +125,9 @@
++++ b/hermes_cli/browser_connect.py	2026-07-08 21:07:47
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import json
+ import logging
+ import os
+ import platform
+@@ -11,12 +12,15 @@
+ import time
+ from dataclasses import dataclass, field
+ 
+-from hermes_constants import get_hermes_home
+-
+ logger = logging.getLogger(__name__)
+ 
+ 
+-DEFAULT_BROWSER_CDP_PORT = 9222
++# --- HERMES-STEALTH-PATCH-BEGIN (see ~/.hermes/chrome-stealth/APPLY_PATCH.md) ---
++# 9222 collides with a separate local tool (upwork-mcp) that also defaults to
++# it against a different Chrome profile — whichever process wins the port
++# race is silently the one CDP talks to. Dedicated port avoids that entirely.
++DEFAULT_BROWSER_CDP_PORT = 9223
++# --- HERMES-STEALTH-PATCH-END ---
+ DEFAULT_BROWSER_CDP_URL = f"http://127.0.0.1:{DEFAULT_BROWSER_CDP_PORT}"
+ 
+ _DARWIN_APPS = (
+@@ -125,8 +129,9 @@
      return candidates
  
  
 +# --- HERMES-STEALTH-PATCH-BEGIN (see ~/.hermes/chrome-stealth/APPLY_PATCH.md) ---
  def chrome_debug_data_dir() -> str:
 -    return str(get_hermes_home() / "chrome-debug")
-+    return os.path.expanduser("~/Library/Application Support/Google/Chrome")
++    return os.path.expanduser("~/Library/Application Support/Google/Chrome-Hermes")
  
  
  def _chrome_debug_args(port: int) -> list[str]:
-@@ -135,7 +136,9 @@
+@@ -135,7 +140,9 @@
          f"--user-data-dir={chrome_debug_data_dir()}",
          "--no-first-run",
          "--no-default-browser-check",
@@ -21,3 +48,74 @@
  
  
  def is_browser_debug_ready(url: str, timeout: float = 1.0) -> bool:
+@@ -281,8 +288,62 @@
+         return data[-_STDERR_TAIL_LIMIT:].decode("utf-8", errors="replace").strip()
+     except OSError:
+         return ""
++
++
++# --- HERMES-STEALTH-PATCH-BEGIN (see ~/.hermes/chrome-stealth/APPLY_PATCH.md) ---
++_STEALTH_EXTENSION_PATH_SUFFIX = ".hermes/chrome-stealth/extension"
++
++
++def _verify_stealth_setup(port: int) -> None:
++    """Advisory-only: warn (never block) if this port isn't actually serving
++    the expected profile with the stealth extension active. Guards against
++    silently automating the wrong Chrome process when something else (e.g.
++    upwork-mcp) has raced onto the same port."""
++    try:
++        import urllib.request as _urlreq
++
++        with _urlreq.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as resp:
++            json.load(resp)
++    except Exception:
++        logger.warning("stealth-check: CDP port %d not reachable", port)
++        return
++
++    try:
++        ps_out = subprocess.run(
++            ["ps", "-eo", "command"], capture_output=True, text=True, timeout=3
++        ).stdout
++        matches = [
++            line for line in ps_out.splitlines()
++            if "Google Chrome" in line and f"--remote-debugging-port={port}" in line
++        ]
++        if not matches:
++            logger.warning(
++                "stealth-check: no Chrome process found with --remote-debugging-port=%d — "
++                "another process may be answering on that port instead", port
++            )
++        elif chrome_debug_data_dir() not in matches[0]:
++            logger.warning(
++                "stealth-check: the Chrome process on port %d is not using the expected "
++                "profile (%s) — a different tool likely won this port first", port, chrome_debug_data_dir()
++            )
++    except Exception as exc:
++        logger.debug("stealth-check: process check failed: %s", exc)
+ 
++    try:
++        prefs_path = os.path.join(chrome_debug_data_dir(), "Default", "Secure Preferences")
++        with open(prefs_path, "r", encoding="utf-8") as fh:
++            settings = json.load(fh).get("extensions", {}).get("settings", {})
++        active = any(_STEALTH_EXTENSION_PATH_SUFFIX in (v.get("path") or "") for v in settings.values())
++        if not active:
++            logger.warning(
++                "stealth-check: fingerprint-hardening extension not found active in %s — "
++                "Chrome is running without it", prefs_path
++            )
++    except Exception as exc:
++        logger.debug("stealth-check: extension presence check failed: %s", exc)
++# --- HERMES-STEALTH-PATCH-END ---
+ 
++
+ def launch_chrome_debug(
+     port: int = DEFAULT_BROWSER_CDP_PORT, system: str | None = None
+ ) -> ChromeDebugLaunch:
+@@ -330,6 +391,7 @@
+ 
+         if state != "exited":
+             result.launched = True
++            _verify_stealth_setup(port)  # HERMES-STEALTH-PATCH: advisory, warn-only
+             return result
+ 
+         attempt.returncode = getattr(proc, "returncode", None)
